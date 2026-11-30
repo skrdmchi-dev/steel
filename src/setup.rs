@@ -3,11 +3,21 @@
 use std::env;
 use std::fs;
 use std::io::{self, Write};
+#[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+fn hide_window(cmd: &mut Command) -> &mut Command {
+    #[cfg(target_os = "windows")]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
 
 const PKG_JSON: &str = include_str!("../vscode-steel/package.json");
 const LANG_CFG: &str = include_str!("../vscode-steel/language-configuration.json");
@@ -308,8 +318,8 @@ fn install_vscode_extension_full(home_dir: &Path, vsix_path: &Path, logo_path: &
         .join("bin")
         .join("code.cmd");
     if code_cmd.exists() {
-        let status = Command::new(&code_cmd)
-            .creation_flags(CREATE_NO_WINDOW)
+        let mut cmd = Command::new(&code_cmd);
+        let status = hide_window(&mut cmd)
             .args(["--install-extension", &vsix_str, "--force"])
             .status();
         if matches!(status, Ok(s) if s.success()) {
@@ -638,8 +648,8 @@ if ($res -eq [System.Windows.Forms.DialogResult]::OK) {{
 "#
     );
 
-    let output = Command::new("powershell")
-        .creation_flags(CREATE_NO_WINDOW)
+    let mut ps_cmd = Command::new("powershell");
+    let output = hide_window(&mut ps_cmd)
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-STA", "-Command", &ps_wizard])
         .output()
         .ok()?;
@@ -769,14 +779,25 @@ fn main() {
             "$u = [Environment]::GetEnvironmentVariable('Path', 'User'); if ($u -notlike '*{}*') {{ [Environment]::SetEnvironmentVariable('Path', \"$u;{}\", 'User') }}",
             bin_str, bin_str
         );
-        let _ = Command::new("powershell")
-            .creation_flags(CREATE_NO_WINDOW)
-            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
-            .status();
-        println!(
-            "  \x1b[1;32m[OK]\x1b[0m Added \x1b[1m{}\x1b[0m to Windows User PATH",
-            bin_str
-        );
+        #[cfg(target_os = "windows")]
+        {
+            let mut ps_cmd = Command::new("powershell");
+            let _ = hide_window(&mut ps_cmd)
+                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
+                .status();
+            println!(
+                "  \x1b[1;32m[OK]\x1b[0m Added \x1b[1m{}\x1b[0m to Windows User PATH",
+                bin_str
+            );
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = ps_script;
+            println!(
+                "  \x1b[1;32m[OK]\x1b[0m Add \x1b[1mexport PATH=\"{}:$PATH\"\x1b[0m to your shell profile (~/.bashrc or ~/.zshrc)",
+                bin_str
+            );
+        }
     }
 
     if install_vscode {
@@ -789,14 +810,19 @@ fn main() {
         associate_files(&home_dir);
     }
 
+    #[cfg(target_os = "windows")]
     if !silent_all && !cli_wizard {
         let done_msg = format!(
             "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('Steel (.steel) v1.0.0 has been successfully installed on your computer!`r`n`r`nLocation: {}\\bin\\steel.exe`r`nVS Code Extension: Installed (reload VS Code to activate)', 'Setup - Steel Programming Language', 'OK', 'Information')",
             steel_dir.to_string_lossy().replace('\'', "''")
         );
-        let _ = Command::new("powershell")
-            .creation_flags(CREATE_NO_WINDOW)
+        let mut ps_cmd = Command::new("powershell");
+        let _ = hide_window(&mut ps_cmd)
             .args(["-NoProfile", "-WindowStyle", "Hidden", "-STA", "-Command", &done_msg])
             .status();
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (silent_all, cli_wizard);
     }
 }
