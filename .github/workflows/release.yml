@@ -1,0 +1,116 @@
+name: Release Steel (Linux, macOS, Windows)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish assets to (e.g. v1.1.0)"
+        required: true
+        default: "v1.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.asset }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            asset: steel-linux-x86_64.tar.gz
+            archive: tar
+            run_tests: true
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            asset: steel-linux-arm64.tar.gz
+            archive: tar
+            run_tests: true
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            asset: steel-macos-arm64.tar.gz
+            archive: tar
+            run_tests: true
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            asset: steel-macos-x86_64.tar.gz
+            archive: tar
+            run_tests: false
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            asset: steel-windows-x86_64.zip
+            archive: zip
+            run_tests: true
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust target
+        run: rustup target add ${{ matrix.target }}
+
+      - name: Run unit tests
+        if: matrix.run_tests
+        run: cargo test --bin steel -- --test-threads=1
+
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }} --bin steel
+
+      - name: Package Unix tarball
+        if: matrix.archive == 'tar'
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/steel" dist/steel
+          cp README.md LICENSE install.sh dist/
+          chmod +x dist/steel dist/install.sh
+          tar -czf "${{ matrix.asset }}" -C dist .
+
+      - name: Package Windows zip
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/steel.exe" dist/steel.exe
+          Copy-Item README.md, LICENSE dist/
+          Compress-Archive -Path dist/* -DestinationPath "${{ matrix.asset }}" -Force
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: artifacts
+        run: sha256sum steel-* > SHA256SUMS.txt
+
+      - name: Publish release with gh CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" artifacts/* --clobber
+          else
+            gh release create "$TAG" artifacts/* \
+              --title "Steel $TAG" \
+              --notes "Native release binaries for Linux (x86_64, arm64), macOS (arm64, x86_64), and Windows (x86_64), plus SHA256SUMS.txt."
+          fi
