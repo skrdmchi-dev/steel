@@ -32,12 +32,12 @@ jobs:
             asset: steel-linux-arm64.tar.gz
             archive: tar
             run_tests: true
-          - os: macos-latest
+          - os: macos-15
             target: aarch64-apple-darwin
             asset: steel-macos-arm64.tar.gz
             archive: tar
             run_tests: true
-          - os: macos-latest
+          - os: macos-15
             target: x86_64-apple-darwin
             asset: steel-macos-x86_64.tar.gz
             archive: tar
