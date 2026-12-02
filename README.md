@@ -23,8 +23,14 @@ Website & docs: https://steel-lang.pages.dev
 
 ## Install
 
+### Linux & macOS
+```bash
+curl -fsSL https://raw.githubusercontent.com/skrdmchi-dev/steel/main/install.sh | sh
+```
+Prebuilt tarballs (`steel-linux-x86_64.tar.gz`, `steel-linux-arm64.tar.gz`, `steel-macos-arm64.tar.gz`, `steel-macos-x86_64.tar.gz`) are also available on [Releases](https://github.com/skrdmchi-dev/steel/releases).
+
 ### Windows
-Download `Steel-v1.0.0-Windows-x64.zip` from [Releases](https://github.com/skrdmchi-dev/steel/releases), extract it, and run `steel-setup.exe`.
+Download `steel-windows-x86_64.zip` from [Releases](https://github.com/skrdmchi-dev/steel/releases) (or `Steel-v1.0.0-Windows-x64.zip` for the GUI installer).
 
 ### Build from source
 ```bash
